@@ -238,6 +238,49 @@ class CartCheckoutTest extends TestCase
     }
 
     /**
+     * Update keranjang ditolak jika jumlah melebihi stok.
+     */
+    public function test_cart_update_rejects_quantity_exceeding_stock(): void
+    {
+        $product = $this->createProduct(
+            stock: 12,
+            price: 100000
+        );
+
+        $response = $this
+            ->withSession([
+                'cart' => [
+                    $product->id => 3,
+                ],
+            ])
+            ->postJson(
+                route('cart.update', $product->id),
+                [
+                    'quantity' => 13,
+                ]
+            );
+
+        $response
+            ->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Jumlah melebihi stok tersedia atau produk sedang habis.',
+            ]);
+
+        // Jumlah keranjang harus tetap 3.
+        $this->assertSame(
+            3,
+            session('cart')[$product->id]
+        );
+
+        // Stok produk di database harus tetap 12.
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'stock' => 12,
+        ]);
+    }
+
+    /**
      * Checkout mewajibkan alamat jika metode pemenuhan adalah delivery.
      */
     public function test_checkout_requires_address_for_delivery(): void
