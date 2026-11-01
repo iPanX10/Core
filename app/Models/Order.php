@@ -34,4 +34,10 @@ class Order extends Model
     {
         return $this->hasMany(OrderItem::class);
     }
+
+    // TAMBAHAN: relasi riwayat verifikasi pembayaran
+    public function paymentVerifications(): HasMany
+    {
+        return $this->hasMany(PaymentVerification::class);
+    }
 }

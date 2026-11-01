@@ -36,11 +36,13 @@ class OrderForm
 
                         TextInput::make('fulfillment_method')
                             ->label('Metode Penerimaan')
-                            ->formatStateUsing(fn (?string $state): string => match ($state) {
-                                'delivery' => 'Pengiriman',
-                                'pickup' => 'Ambil di Toko',
-                                default => $state ?? '-',
-                            })
+                            ->formatStateUsing(
+                                fn (?string $state): string => match ($state) {
+                                    'delivery' => 'Pengiriman',
+                                    'pickup' => 'Ambil di Toko',
+                                    default => $state ?? '-',
+                                }
+                            )
                             ->readOnly(),
                     ]),
 
@@ -51,43 +53,53 @@ class OrderForm
                             ->label('Alamat Pengiriman')
                             ->readOnly()
                             ->rows(3)
-                            ->visible(fn ($record): bool =>
-                                $record?->fulfillment_method === 'delivery'
+                            ->visible(
+                                fn ($record): bool =>
+                                    $record?->fulfillment_method === 'delivery'
                             )
                             ->columnSpanFull(),
                     ])
-                    ->visible(fn ($record): bool =>
-                        $record?->fulfillment_method === 'delivery'
+                    ->visible(
+                        fn ($record): bool =>
+                            $record?->fulfillment_method === 'delivery'
                     ),
 
                 Section::make('Informasi Pembayaran')
-                    ->description('Detail metode dan tujuan pembayaran simulasi.')
+                    ->description(
+                        'Detail metode dan tujuan pembayaran simulasi.'
+                    )
                     ->columns(2)
                     ->schema([
                         TextInput::make('payment_method')
                             ->label('Metode Pembayaran')
-                            ->formatStateUsing(fn (?string $state): string => match ($state) {
-                                'bank_transfer' => 'Transfer Bank / Virtual Account',
-                                'qris' => 'QRIS',
-                                'ewallet' => 'E-Wallet',
-                                default => $state ?? '-',
-                            })
+                            ->formatStateUsing(
+                                fn (?string $state): string => match ($state) {
+                                    'bank_transfer' => 'Transfer Bank / Virtual Account',
+                                    'qris' => 'QRIS',
+                                    'ewallet' => 'E-Wallet',
+                                    default => $state ?? '-',
+                                }
+                            )
                             ->readOnly(),
 
                         TextInput::make('payment_provider')
                             ->label('Penyedia Pembayaran')
-                            ->formatStateUsing(fn (?string $state): string => match ($state) {
-                                'bni' => 'BNI',
-                                'bri' => 'BRI',
-                                'mandiri' => 'Mandiri',
-                                'bca' => 'BCA',
-                                'qris' => 'QRIS',
-                                'dana' => 'DANA',
-                                'gopay' => 'GoPay',
-                                'ovo' => 'OVO',
-                                'shopeepay' => 'ShopeePay',
-                                default => $state ? strtoupper($state) : '-',
-                            })
+                            ->formatStateUsing(
+                                fn (?string $state): string => match ($state) {
+                                    'bni' => 'BNI',
+                                    'bri' => 'BRI',
+                                    'mandiri' => 'Mandiri',
+                                    'bca' => 'BCA',
+                                    'qris' => 'QRIS',
+                                    'dana' => 'DANA',
+                                    'gopay' => 'GoPay',
+                                    'ovo' => 'OVO',
+                                    'shopeepay' => 'ShopeePay',
+                                    default => $state
+                                        ? strtoupper($state)
+                                        : '-',
+                                }
+                            )
                             ->readOnly(),
 
                         TextInput::make('payment_account_number')
@@ -95,8 +107,8 @@ class OrderForm
                             ->placeholder('Nomor belum tersedia')
                             ->readOnly()
                             ->copyable()
-                            ->visible(fn ($record): bool =>
-                                in_array(
+                            ->visible(
+                                fn ($record): bool => in_array(
                                     $record?->payment_method,
                                     ['bank_transfer', 'ewallet'],
                                     true
@@ -107,8 +119,8 @@ class OrderForm
                             ->label('Nama Penerima Simulasi')
                             ->placeholder('Nama belum tersedia')
                             ->readOnly()
-                            ->visible(fn ($record): bool =>
-                                in_array(
+                            ->visible(
+                                fn ($record): bool => in_array(
                                     $record?->payment_method,
                                     ['bank_transfer', 'ewallet'],
                                     true
@@ -117,48 +129,57 @@ class OrderForm
                     ]),
 
                 Section::make('Pengelolaan Pesanan')
-                    ->description('Perbarui status pesanan setelah melakukan verifikasi.')
+                    ->description(
+                        'Perbarui status pesanan setelah melakukan verifikasi.'
+                    )
                     ->columns(2)
                     ->schema([
                         Select::make('status')
                             ->label('Status Pesanan')
-                            ->options(fn ($record): array => (
-                                $record?->fulfillment_method === 'pickup'
-                                    ? [
-                                        'pending' => 'Menunggu',
-                                        'processing' => 'Diproses',
-                                        'completed' => 'Selesai',
-                                        'cancelled' => 'Dibatalkan',
-                                    ]
-                                    : [
-                                        'pending' => 'Menunggu',
-                                        'processing' => 'Diproses',
-                                        'shipped' => 'Dikirim',
-                                        'completed' => 'Selesai',
-                                        'cancelled' => 'Dibatalkan',
-                                    ]
-                            ))
-                            ->rules(fn ($record): array => (
-                                $record?->fulfillment_method === 'pickup'
-                                    ? ['not_in:shipped']
-                                    : []
-                            ))
+                            ->options(
+                                fn ($record): array => (
+                                    $record?->fulfillment_method === 'pickup'
+                                        ? [
+                                            'pending' => 'Menunggu',
+                                            'processing' => 'Diproses',
+                                            'completed' => 'Selesai',
+                                            'cancelled' => 'Dibatalkan',
+                                        ]
+                                        : [
+                                            'pending' => 'Menunggu',
+                                            'processing' => 'Diproses',
+                                            'shipped' => 'Dikirim',
+                                            'completed' => 'Selesai',
+                                            'cancelled' => 'Dibatalkan',
+                                        ]
+                                )
+                            )
+                            ->rules(
+                                fn ($record): array => (
+                                    $record?->fulfillment_method === 'pickup'
+                                        ? ['not_in:shipped']
+                                        : []
+                                )
+                            )
                             ->required()
                             ->native(false)
                             ->helperText(
                                 'Pesanan ambil di toko tidak dapat menggunakan status Dikirim.'
                             ),
 
-                        Select::make('payment_status')
+                        TextInput::make('payment_status')
                             ->label('Status Pembayaran')
-                            ->options([
-                                'unpaid' => 'Belum Dibayar',
-                                'paid' => 'Sudah Dibayar',
-                            ])
-                            ->required()
-                            ->native(false)
+                            ->formatStateUsing(
+                                fn (?string $state): string => match ($state) {
+                                    'unpaid' => 'Belum Dibayar',
+                                    'paid' => 'Sudah Dibayar',
+                                    default => $state ?? '-',
+                                }
+                            )
+                            ->readOnly()
+                            ->dehydrated(false)
                             ->helperText(
-                                'Pilih Sudah Dibayar hanya setelah pembayaran diverifikasi.'
+                                'Status pembayaran hanya dapat diubah melalui proses verifikasi admin.'
                             ),
 
                         TextInput::make('total')

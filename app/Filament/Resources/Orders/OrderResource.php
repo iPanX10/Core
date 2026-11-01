@@ -2,9 +2,10 @@
 
 namespace App\Filament\Resources\Orders;
 
-use App\Filament\Resources\Orders\RelationManagers\ItemsRelationManager;
 use App\Filament\Resources\Orders\Pages\EditOrder;
 use App\Filament\Resources\Orders\Pages\ListOrders;
+use App\Filament\Resources\Orders\RelationManagers\ItemsRelationManager;
+use App\Filament\Resources\Orders\RelationManagers\PaymentVerificationsRelationManager;
 use App\Filament\Resources\Orders\Schemas\OrderForm;
 use App\Filament\Resources\Orders\Tables\OrdersTable;
 use App\Models\Order;
@@ -18,7 +19,8 @@ class OrderResource extends Resource
 {
     protected static ?string $model = Order::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon =
+        Heroicon::OutlinedRectangleStack;
 
     protected static ?string $recordTitleAttribute = 'order_number';
 
@@ -36,14 +38,15 @@ class OrderResource extends Resource
     {
         return [
             ItemsRelationManager::class,
+            PaymentVerificationsRelationManager::class,
         ];
     }
 
     public static function getPages(): array
     {
-    return [
-        'index' => ListOrders::route('/'),
-        'edit' => EditOrder::route('/{record}/edit'),
+        return [
+            'index' => ListOrders::route('/'),
+            'edit' => EditOrder::route('/{record}/edit'),
         ];
     }
 }

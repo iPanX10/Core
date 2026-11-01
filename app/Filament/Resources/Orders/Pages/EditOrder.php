@@ -5,10 +5,16 @@ namespace App\Filament\Resources\Orders\Pages;
 use App\Filament\Resources\Orders\OrderResource;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PaymentVerification;
 use App\Models\Product;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -18,7 +24,160 @@ class EditOrder extends EditRecord
 
     protected function getHeaderActions(): array
     {
-        return [];
+        return [
+            Action::make('verifyPayment')
+                ->label('Verifikasi Pembayaran')
+                ->color('success')
+                ->visible(fn (): bool =>
+                    $this->getRecord()->payment_status !== 'paid'
+                    && ! in_array(
+                        $this->getRecord()->status,
+                        ['cancelled', 'completed'],
+                        true
+                    )
+                )
+                ->modalHeading('Verifikasi Pembayaran')
+                ->modalDescription(
+                    'Periksa bukti transfer dan mutasi rekening terlebih dahulu. '
+                    . 'Status lunas hanya diberikan jika pembayaran sesuai.'
+                )
+                ->modalSubmitActionLabel('Simpan Hasil Verifikasi')
+                ->schema([
+                    Select::make('outcome')
+                        ->label('Hasil Pemeriksaan')
+                        ->options([
+                            'verified' => 'Terverifikasi',
+                            'rejected' => 'Ditolak',
+                        ])
+                        ->required()
+                        ->native(false),
+
+                    TextInput::make('amount')
+                        ->label('Nominal Pembayaran')
+                        ->numeric()
+                        ->prefix('Rp')
+                        ->required()
+                        ->readOnly()
+                        ->dehydrated()
+                        ->formatStateUsing(
+                            fn () => number_format(
+                                (float) $this->getRecord()->total,
+                                2,
+                                '.',
+                                ''
+                            )
+                        )
+                        ->helperText(
+                            'Nominal diambil otomatis dari total pesanan.'
+                        ),
+
+                    TextInput::make('transaction_reference')
+                        ->label('Referensi Transaksi')
+                        ->maxLength(255)
+                        ->nullable(),
+
+                    Textarea::make('notes')
+                        ->label('Catatan Pemeriksaan')
+                        ->required()
+                        ->maxLength(5000),
+                ])
+                ->action(function (array $data): void {
+                    $adminId = Auth::id();
+
+                    if (! $adminId) {
+                        Notification::make()
+                            ->title('Verifikasi gagal')
+                            ->body('Admin harus login terlebih dahulu.')
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    DB::transaction(function () use (
+                        $data,
+                        $adminId
+                    ): void {
+                        $order = Order::whereKey(
+                            $this->getRecord()->getKey()
+                        )
+                            ->lockForUpdate()
+                            ->firstOrFail();
+
+                        // Validasi ulang status pesanan di database.
+                        if (
+                            $order->payment_status === 'paid'
+                            || in_array(
+                                $order->status,
+                                ['cancelled', 'completed'],
+                                true
+                            )
+                        ) {
+                            throw ValidationException::withMessages([
+                                'outcome' =>
+                                    'Pesanan ini tidak dapat diverifikasi lagi.',
+                            ]);
+                        }
+
+                        if (! in_array(
+                            $data['outcome'] ?? null,
+                            ['verified', 'rejected'],
+                            true
+                        )) {
+                            throw ValidationException::withMessages([
+                                'outcome' => 'Hasil pemeriksaan tidak valid.',
+                            ]);
+                        }
+
+                        // Gunakan nominal resmi dari database,
+                        // bukan nominal yang dikirim dari form.
+                        $amount = number_format(
+                            (float) $order->total,
+                            2,
+                            '.',
+                            ''
+                        );
+
+                        // Simpan hasil pemeriksaan ke audit log.
+                        PaymentVerification::create([
+                            'order_id' => $order->id,
+                            'admin_id' => $adminId,
+                            'outcome' => $data['outcome'],
+                            'transaction_reference' =>
+                                $data['transaction_reference'] ?? null,
+                            'amount' => $amount,
+                            'notes' => $data['notes'],
+                            'verified_at' => now(),
+                        ]);
+
+                        // Hanya hasil terverifikasi yang mengubah
+                        // status pembayaran menjadi paid.
+                        if ($data['outcome'] === 'verified') {
+                            $order->payment_status = 'paid';
+                            $order->save();
+                        }
+                    });
+
+                    Notification::make()
+                        ->title(
+                            $data['outcome'] === 'verified'
+                                ? 'Pembayaran berhasil diverifikasi'
+                                : 'Pembayaran ditolak'
+                        )
+                        ->body(
+                            $data['outcome'] === 'verified'
+                                ? 'Status pembayaran sekarang lunas.'
+                                : 'Hasil pemeriksaan telah disimpan. '
+                                    . 'Status pembayaran tidak diubah.'
+                        )
+                        ->success()
+                        ->send();
+
+                    $this->refreshFormData([
+                        'payment_status',
+                    ]);
+                }),
+        ];
     }
 
     protected function handleRecordUpdate(
@@ -32,12 +191,20 @@ class EditOrder extends EditRecord
 
             $oldStatus = $order->status;
             $newStatus = $data['status'] ?? $oldStatus;
-
             $oldPaymentStatus = $order->payment_status;
-            $newPaymentStatus = $data['payment_status']
-                ?? $oldPaymentStatus;
 
-            // Status pesanan mengikuti metode penerimaan.
+            // Status pembayaran tidak boleh diubah dari form edit biasa.
+            if (
+                array_key_exists('payment_status', $data)
+                && $data['payment_status'] !== $oldPaymentStatus
+            ) {
+                throw ValidationException::withMessages([
+                    'payment_status' =>
+                        'Status pembayaran hanya dapat diubah melalui '
+                        . 'proses verifikasi.',
+                ]);
+            }
+
             $allowedTransitions = $order->fulfillment_method === 'pickup'
                 ? [
                     'pending' => ['processing', 'cancelled'],
@@ -63,19 +230,12 @@ class EditOrder extends EditRecord
             ];
 
             if (! in_array($newStatus, $validStatuses, true)) {
-                Notification::make()
-                    ->title('Status pesanan tidak valid')
-                    ->body('Pilih status pesanan yang tersedia.')
-                    ->danger()
-                    ->persistent()
-                    ->send();
-
                 throw ValidationException::withMessages([
                     'status' => 'Status pesanan tidak valid.',
                 ]);
             }
 
-            // Validasi transisi status.
+            // Pastikan transisi status diperbolehkan.
             if (
                 $newStatus !== $oldStatus
                 && ! in_array(
@@ -84,88 +244,33 @@ class EditOrder extends EditRecord
                     true
                 )
             ) {
-                Notification::make()
-                    ->title('Perubahan pesanan ditolak')
-                    ->body(
-                        'Pesanan yang sudah dibatalkan atau selesai tidak dapat diaktifkan kembali.'
-                    )
-                    ->danger()
-                    ->persistent()
-                    ->send();
-
                 throw ValidationException::withMessages([
                     'status' => 'Transisi status pesanan tidak diizinkan.',
                 ]);
             }
 
-            // Validasi nilai status pembayaran.
-            if (! in_array($newPaymentStatus, ['unpaid', 'paid'], true)) {
-                Notification::make()
-                    ->title('Status pembayaran tidak valid')
-                    ->body('Pilih status pembayaran yang tersedia.')
-                    ->danger()
-                    ->persistent()
-                    ->send();
-
-                throw ValidationException::withMessages([
-                    'payment_status' => 'Status pembayaran tidak valid.',
-                ]);
-            }
-
-            // Pembayaran yang sudah lunas tidak dapat diturunkan.
+            // Pesanan tidak bisa selesai sebelum pembayaran lunas.
             if (
-                $oldPaymentStatus === 'paid'
-                && $newPaymentStatus !== 'paid'
+                $newStatus === 'completed'
+                && $oldPaymentStatus !== 'paid'
             ) {
-                Notification::make()
-                    ->title('Perubahan pembayaran ditolak')
-                    ->body(
-                        'Pembayaran yang sudah diverifikasi tidak dapat diubah menjadi belum dibayar.'
-                    )
-                    ->danger()
-                    ->persistent()
-                    ->send();
-
                 throw ValidationException::withMessages([
-                    'payment_status' => 'Status pembayaran tidak dapat diturunkan.',
+                    'status' =>
+                        'Verifikasi pembayaran terlebih dahulu sebelum '
+                        . 'menyelesaikan pesanan.',
                 ]);
             }
 
-            // Pesanan yang dibatalkan tidak boleh ditandai lunas.
-            if (
-                $newStatus === 'cancelled'
-                && $newPaymentStatus === 'paid'
-            ) {
-                Notification::make()
-                    ->title('Pembatalan ditolak')
-                    ->body(
-                        'Pesanan yang dibatalkan tidak dapat ditandai sudah dibayar.'
-                    )
-                    ->danger()
-                    ->persistent()
-                    ->send();
-
-                throw ValidationException::withMessages([
-                    'payment_status' => 'Pesanan yang dibatalkan tidak dapat ditandai sudah dibayar.',
-                ]);
-            }
-
-            // Pesanan yang sudah dibayar memerlukan alur refund.
+            // Pesanan yang sudah dibayar perlu proses refund
+            // sebelum dapat dibatalkan.
             if (
                 $newStatus === 'cancelled'
                 && $oldPaymentStatus === 'paid'
             ) {
-                Notification::make()
-                    ->title('Pembatalan ditolak')
-                    ->body(
-                        'Pesanan sudah dibayar. Selesaikan proses refund terlebih dahulu.'
-                    )
-                    ->danger()
-                    ->persistent()
-                    ->send();
-
                 throw ValidationException::withMessages([
-                    'status' => 'Pesanan yang sudah dibayar memerlukan proses refund.',
+                    'status' =>
+                        'Pesanan yang sudah dibayar memerlukan '
+                        . 'proses refund.',
                 ]);
             }
 
@@ -186,7 +291,7 @@ class EditOrder extends EditRecord
                         ->lockForUpdate()
                         ->first();
 
-                    // Produk yang sudah dihapus dilewati.
+                    // Lewati produk yang sudah dihapus.
                     if ($product) {
                         $product->increment('stock', $item->quantity);
                     }
@@ -196,7 +301,8 @@ class EditOrder extends EditRecord
             }
 
             $order->status = $newStatus;
-            $order->payment_status = $newPaymentStatus;
+
+            // Status pembayaran hanya berubah lewat proses verifikasi.
             $order->save();
 
             return $order;
