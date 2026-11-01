@@ -47,4 +47,35 @@ class AdminAccessTest extends TestCase
             $user->canAccessPanel($panel)
         );
     }
+
+    public function test_regular_user_is_redirected_or_forbidden_from_admin_dashboard(): void
+    {
+        $user = User::factory()->create();
+
+        $user->forceFill([
+            'role' => 'user',
+        ])->save();
+
+        $response = $this->actingAs($user)
+            ->get('/admin');
+
+        $this->assertContains(
+            $response->getStatusCode(),
+            [302, 403],
+            'User biasa seharusnya tidak bisa mengakses dashboard admin.'
+        );
+    }
+
+    public function test_admin_can_access_admin_dashboard(): void
+    {
+        $admin = User::factory()->create();
+
+        $admin->forceFill([
+            'role' => 'admin',
+        ])->save();
+
+        $this->actingAs($admin)
+            ->get('/admin')
+            ->assertOk();
+    }
 }

@@ -17,6 +17,25 @@ class PaymentVerification extends Model
         'verified_at',
     ];
 
+    /**
+     * Mencegah perubahan dan penghapusan
+     * riwayat verifikasi pembayaran.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (PaymentVerification $verification): void {
+            throw new \LogicException(
+                'Riwayat verifikasi pembayaran tidak dapat diubah.'
+            );
+        });
+
+        static::deleting(function (PaymentVerification $verification): void {
+            throw new \LogicException(
+                'Riwayat verifikasi pembayaran tidak dapat dihapus.'
+            );
+        });
+    }
+
     protected function casts(): array
     {
         return [
