@@ -2,27 +2,29 @@
     <div class="container text-center">
         <h5 class="fw-bold">CORE</h5>
 
-        <p class="text-secondary mb-2">
+        <p class="text-secondary mb-3">
             Your Computer Hardware Store
         </p>
 
-        <a
-            href="https://instagram.com/dwi_van"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-white text-decoration-none me-3"
-        >
-            Instagram
-        </a>
+        <div class="d-flex justify-content-center flex-wrap gap-3">
+            <a
+                href="https://instagram.com/dwi_van"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-white text-decoration-none"
+            >
+                Instagram
+            </a>
 
-        <a
-            href="https://wa.me/6285123300335"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-white text-decoration-none"
-        >
-            WhatsApp
-        </a>
+            <a
+                href="https://wa.me/6285123300335"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-white text-decoration-none"
+            >
+                WhatsApp
+            </a>
+        </div>
 
         <hr class="border-secondary">
 

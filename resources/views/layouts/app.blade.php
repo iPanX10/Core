@@ -16,9 +16,11 @@
         rel="stylesheet"
     >
 
-    <link rel="stylesheet" href="{{ asset('css/core.css') }}">
-
     <style>
+        html {
+            scroll-behavior: smooth;
+        }
+
         html,
         body {
             min-height: 100%;
@@ -35,9 +37,20 @@
             flex: 1 0 auto;
         }
 
+        #lokasi,
+        #kontak {
+            scroll-margin-top: 85px;
+        }
+
         #kontak {
             flex-shrink: 0;
             margin-top: 0 !important;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html {
+                scroll-behavior: auto;
+            }
         }
     </style>
 
