@@ -7,42 +7,13 @@ use App\Models\Product;
 use App\Models\Category;
 use App\Models\Order;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\HomeController;
 
 // ==================================================
 // HALAMAN UTAMA
 // ==================================================
 
-Route::get('/', function (Request $request) {
-    $query = Product::with('category');
-
-    // Pencarian produk
-    if ($request->filled('search')) {
-        $search = trim((string) $request->input('search'));
-
-        $query->where('name', 'like', '%' . $search . '%');
-    }
-
-    // Filter kategori
-    if ($request->filled('category')) {
-        $query->whereHas('category', function ($q) use ($request) {
-            $q->where('slug', $request->input('category'));
-        });
-    }
-
-    // Pengurutan produk
-    if ($request->input('sort') === 'price_asc') {
-        $query->orderBy('price', 'asc');
-    } elseif ($request->input('sort') === 'price_desc') {
-        $query->orderBy('price', 'desc');
-    } else {
-        $query->latest();
-    }
-
-    $products = $query->get();
-    $categories = Category::orderBy('name')->get();
-
-    return view('home.index', compact('products', 'categories'));
-})->name('home');
+Route::get('/', [HomeController::class, 'index'])->name('home');
 
 
 // ==================================================
@@ -137,10 +108,17 @@ Route::get('/keranjang', function () {
 // MENAMBAHKAN PRODUK KE KERANJANG
 // ==================================================
 
-Route::post('/keranjang/tambah/{id}', function (int $id) {
+Route::post('/keranjang/tambah/{id}', function (Request $request, int $id) {
     $product = Product::findOrFail($id);
 
     if ($product->stock < 1) {
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Produk sedang habis.',
+            ], 422);
+        }
+
         return back()->with('error', 'Produk sedang habis.');
     }
 
@@ -162,16 +140,32 @@ Route::post('/keranjang/tambah/{id}', function (int $id) {
     $newQuantity = $currentQuantity + 1;
 
     if ($newQuantity > $product->stock) {
-        return back()->with(
-            'error',
-            'Jumlah melebihi stok tersedia: ' . $product->stock
-        );
+        $message = 'Jumlah melebihi stok tersedia: ' . $product->stock;
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => false,
+                'message' => $message,
+            ], 422);
+        }
+
+        return back()->with('error', $message);
     }
 
     // Pertahankan produk lain di keranjang.
     $cart[$id] = $newQuantity;
 
     Session::put('cart', $cart);
+
+    $totalItems = array_sum(array_map('intval', $cart));
+
+    if ($request->expectsJson()) {
+        return response()->json([
+            'success' => true,
+            'message' => $product->name . ' berhasil ditambahkan ke keranjang.',
+            'cartCount' => $totalItems,
+        ]);
+    }
 
     return redirect()
         ->route('cart.index')
